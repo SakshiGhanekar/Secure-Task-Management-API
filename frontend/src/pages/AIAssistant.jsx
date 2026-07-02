@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Send, Bot, User, Trash2, Sparkles, Loader2, Square, Copy, Check, RefreshCw, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { Send, Bot, User, Trash2, Sparkles, Loader2, Square, Copy, Check, RefreshCw, ThumbsUp, ThumbsDown, Mic } from 'lucide-react';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
 import { GoogleGenerativeAI } from '@google/generative-ai';
@@ -15,12 +15,86 @@ const AIAssistant = () => {
   }]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [isListening, setIsListening] = useState(false);
   const [tasks, setTasks] = useState([]);
   const [abortController, setAbortController] = useState(null);
   const [copiedIndex, setCopiedIndex] = useState(null);
   const chatEndRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
 
   const genAI = new GoogleGenerativeAI(import.meta.env.VITE_GEMINI_API_KEY || '');
+
+  const handleMicClick = async () => {
+    if (isListening) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = async () => {
+        setIsListening(false);
+        setIsTyping(true);
+        const loadingToast = toast.loading('Transcribing audio...');
+
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        
+        const reader = new FileReader();
+        reader.readAsDataURL(audioBlob);
+        reader.onloadend = async () => {
+          try {
+            const base64Data = reader.result.split(',')[1];
+            
+            const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" }); 
+            
+            const result = await model.generateContent([
+              "Transcribe the following audio accurately. Reply ONLY with the transcribed text. Do not add any extra commentary. If there is no speech, reply with an empty string.",
+              {
+                inlineData: {
+                  data: base64Data,
+                  mimeType: audioBlob.type
+                }
+              }
+            ]);
+            
+            const text = result.response.text().trim();
+            if (text) {
+              setInput(prev => prev ? prev + ' ' + text : text);
+              toast.success('Transcribed successfully', { id: loadingToast });
+            } else {
+              toast.error('No speech detected', { id: loadingToast });
+            }
+          } catch (err) {
+            console.error("Transcription error:", err);
+            toast.error(`Error: ${err.message || "Failed to transcribe audio"}`, { id: loadingToast, duration: 5000 });
+          } finally {
+            setIsTyping(false);
+            stream.getTracks().forEach(track => track.stop());
+          }
+        };
+      };
+
+      mediaRecorder.start();
+      setIsListening(true);
+      toast.success("Recording... Click mic again to stop.");
+    } catch (err) {
+      console.error("Mic access error:", err);
+      toast.error("Could not access microphone. Please check permissions.");
+    }
+  };
 
   useEffect(() => {
     const fetchTasks = async () => {
@@ -316,7 +390,7 @@ ${JSON.stringify(taskData)}\n\n`;
               onKeyDown={handleKeyDown}
               disabled={isTyping}
               placeholder="Ask Gemini about your tasks... (Shift+Enter for new line)"
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-4 pr-14 text-white focus:outline-none focus:ring-2 focus:ring-purple-500/50 disabled:opacity-50 resize-none min-h-[56px] max-h-[150px] scrollbar-hide"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-4 pr-[150px] text-white focus:outline-none focus:ring-2 focus:ring-purple-500/50 disabled:opacity-50 resize-none min-h-[56px] max-h-[150px] scrollbar-hide"
               rows={1}
             />
             
@@ -333,7 +407,15 @@ ${JSON.stringify(taskData)}\n\n`;
                 </button>
               </div>
             ) : (
-              <div className="absolute right-2 top-2 bottom-2 flex items-center justify-center">
+              <div className="absolute right-2 top-2 bottom-2 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleMicClick}
+                  className={`px-3 h-10 flex items-center justify-center rounded-lg transition-colors ${isListening ? 'bg-red-500 text-white animate-pulse' : 'bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white'}`}
+                  title={isListening ? "Stop Listening" : "Voice Input"}
+                >
+                  <Mic size={18} />
+                </button>
                 <button
                   type="submit"
                   disabled={!input.trim()}

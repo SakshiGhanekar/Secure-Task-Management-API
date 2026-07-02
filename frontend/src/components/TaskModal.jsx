@@ -19,7 +19,7 @@ const CustomSelect = ({ value, onChange, options }) => {
   }, []);
 
   return (
-    <div className="relative" ref={ref}>
+    <div className={`relative ${isOpen ? 'z-50' : 'z-10'}`} ref={ref}>
       <div 
         className="glass-input w-full p-3 cursor-pointer flex justify-between items-center" 
         onClick={() => setIsOpen(!isOpen)}
@@ -33,7 +33,7 @@ const CustomSelect = ({ value, onChange, options }) => {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="absolute top-full left-0 right-0 mt-1 glass-card z-50 overflow-hidden shadow-2xl border border-white/20"
+            className="absolute top-full left-0 right-0 mt-1 bg-gray-800 z-50 overflow-hidden shadow-2xl border border-white/20 rounded-xl"
           >
             {options.map(opt => (
               <div 
@@ -162,7 +162,7 @@ const TaskModal = ({ onClose, initialTask = null }) => {
             </div>
             <textarea required disabled={isTyping} className="glass-input w-full p-3 min-h-[100px]" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})}></textarea>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="relative z-50 grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm text-gray-400 mb-1">Status</label>
               <CustomSelect 
@@ -180,7 +180,7 @@ const TaskModal = ({ onClose, initialTask = null }) => {
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="relative z-0 grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm text-gray-400 mb-1">Due Date</label>
               <input type="date" className="glass-input w-full p-3" value={formData.dueDate} onChange={e => setFormData({...formData, dueDate: e.target.value})} />
